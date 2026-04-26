@@ -1,0 +1,119 @@
+CREATE SCHEMA IF NOT EXISTS pandemic;
+USE pandemic;
+SELECT * FROM infectious cases LIMIT 5
+
+CREATE TABLE entities
+
+( entity_id INT AUTO_INCREMENT PRIMARY KEY,
+entity_name VARCHAR(100),
+country_code VARCHAR(50)
+);
+
+
+INSERT INTO entities (entity_name, country_code)
+SELECT DISTINCT Entity, Code FROM infectious_cases;
+
+SELECT COUNT(*) as unique_entities FROM entities;
+
+CREATE TABLE cases_normalized (
+case_id INT AUTO_INCREMENT PRIMARY KEY,
+entity_id INT,
+year INT,
+number_yaws VARCHAR(50),
+polio_cases VARCHAR(50),
+cases_guinea_worm VARCHAR(50),
+number_rabies VARCHAR(50),
+number_malaria VARCHAR(50),
+number_hiv VARCHAR(50),
+number_tuberculosis VARCHAR(50),
+number_smallpox VARCHAR(50),
+number_cholera_cases VARCHAR(50),
+FOREIGN KEY (entity_id) REFERENCES entities(entity_id)
+);
+
+
+
+
+INSERT INTO cases_normalized (entity_id, year, number_yaws, polio_cases, cases_guinea_worm, number_rabies, number_malaria, number_hiv, number_tuberculosis, number_smallpox, number_cholera_cases)
+SELECT
+    e.entity_id,
+    ic.Year,
+    ic.Number_yaws,
+    ic.polio_cases,
+    ic.cases_guinea_worm,
+    ic.Number_rabies,
+    ic.Number_malaria,
+    ic.Number_hiv,
+    ic.Number_tuberculosis,
+    ic.Number_smallpox,
+    ic.Number_cholera_cases
+FROM infectious_cases ic
+JOIN entities e ON ic.Entity = e.entity_name AND ic.Code <=> e.country_code;
+
+
+SELECT COUNT(*) as total_cases_normalized FROM cases_normalized;
+SELECT * FROM cases_normalized LIMIT 5;
+
+SELECT
+e.entity_id,
+e. entity_name,
+e. country_code,
+COUNT(*) as count_records,
+ROUND(AVG(CAST(cn.number_rabies AS DECIMAL(10,6))), 6) as avg_rabies,
+MIN(CAST(cn.number_rabies AS DECIMAL(10,6))) as min_rabies,
+MAX(CAST(cn.number_rabies AS DECIMAL(10,6))) as max_rabies,
+ROUND(SUM(CAST(cn.number_rabies AS DECIMAL(10,6))), 2) as sum_rabies
+FROM cases_normalized cn
+JOIN entities e ON cn. entity_id = e.entity_id
+WHERE cn. number_rabies IS NOT NULL
+AND cn.number_rabies != ''
+AND CAST(cn.number_rabies AS DECIMAL(10,6)) > 0
+GROUP BY cn.entity_id, e.entity_id, e.entity_name, e.country_code
+ORDER BY avg_rabies DESC
+LIMIT 10;
+
+SELECT
+cn.case_id,
+e.entity_name,
+cn. year,
+STR_TO_DATE(CONCAT(cn.year, '-01-01'), '%Y-%m-%d') as year_start_date,
+CURDATE() as current_date_value,
+YEAR(CURDATE()) - cn.year as years_difference,
+cn.number_rabies
+FROM cases_normalized cn
+JOIN entities e ON cn.entity_id = e.entity_id
+WHERE cn.year IS NOT NULL
+LIMIT 20;
+
+DELIMITER $$
+
+CREATE FUNCTION year_difference(input_year INT)
+RETURNS INT
+DETERMINISTIC
+NO SQL
+BEGIN
+    DECLARE year_start_date DATE;
+    DECLARE difference INT;
+    
+    SET year_start_date = STR_TO_DATE(CONCAT(input_year, '-01-01'), '%Y-%m-%d');
+    SET difference = YEAR(CURDATE()) - input_year;
+    
+    RETURN difference;
+END$$
+
+DELIMITER ;
+
+SELECT year_difference(1996);
+SELECT year_difference(2000);
+SELECT year_difference(2020);
+
+SELECT
+    cn.case_id,
+    e.entity_name,
+    cn.year,
+    cn.number_rabies,
+    year_difference(cn.year) as years_from_start
+FROM cases_normalized cn
+JOIN entities e ON cn.entity_id = e.entity_id
+WHERE cn.year IS NOT NULL
+LIMIT 15;
